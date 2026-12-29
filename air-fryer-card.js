@@ -1,6 +1,8 @@
 /* Air Fryer Card — animated air fryer card for Home Assistant, driven by a smart plug
  * (power in W, optional switch and energy total). Styles: futuristic, industrial, sport, retro. */
-const AFC_VERSION = "1.0.0";
+const AFC_VERSION = "1.0.1";
+const AFC_ESC = v => String(v == null ? '' : v).replace(/[&<>"']/g, ch => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[ch]));
+const AFC_HAS = (o,k) => Object.prototype.hasOwnProperty.call(o,k);
 (()=>{ if(!document.getElementById('hac-font-2')){ const l=document.createElement('link'); l.id='hac-font-2'; l.rel='stylesheet'; l.href='https://fonts.googleapis.com/css2?family=Orbitron:wght@500;700;900&family=Rajdhani:wght@500;700&family=Righteous&display=swap'; document.head.appendChild(l); } })();
 const AFC_T = {
   it:{off:'Spenta',standby:'Standby',cooking:'In cottura',ready:'Pronto!',unav:'Non disponibile',plugOff:'Presa spenta',idle:'Accesa · in attesa',
@@ -135,7 +137,7 @@ class AirFryerCard extends HTMLElement {
     if(!c||!c.entity) throw new Error('entity is required (power sensor in W)');
     const n=(v,d)=>{ const x=Number(v); return v!=null&&v!==''&&isFinite(x)?x:d; };
     this.c=Object.assign({style:'futuristic',lang:'it'},c,{cooking_above:n(c.cooking_above,300),idle_below:n(c.idle_below,15)});
-    if(!AFC_S[this.c.style]) this.c.style='futuristic';
+    if(!AFC_HAS(AFC_S,this.c.style)) this.c.style='futuristic';
     if(!this.shadowRoot){ this.attachShadow({mode:'open'}); this.shadowRoot.addEventListener('click',e=>this._click(e)); }
     this._k=null; this._m=null; this._today=null; this._tf=0;
   }
@@ -188,7 +190,7 @@ class AirFryerCard extends HTMLElement {
 
   _update(){
     if(!this._h||!this.c) return;
-    const now=Date.now(), c=this.c, L=this._logic(now), T=AFC_T[c.lang]||AFC_T.it, pw=this._h.states[c.entity];
+    const now=Date.now(), c=this.c, L=this._logic(now), T=AFC_HAS(AFC_T,c.lang)?AFC_T[c.lang]:AFC_T.it, pw=this._h.states[c.entity];
     const name=c.name||(pw&&pw.attributes&&pw.attributes.friendly_name)||c.entity, price=this._price();
     const k=[c.style,c.lang,L.ph,name,!!c.switch,!!c.energy,price!=null].join('|');
     if(k!==this._k){ this._k=k; this._v={}; this._build(L,T,name,price!=null); }
@@ -356,7 +358,7 @@ class AirFryerCard extends HTMLElement {
       @media (prefers-reduced-motion:reduce){*,.art *{animation:none!important}}
     </style><ha-card class="ph-${ph}">${I&&ck?'<span class="hz"></span>':''}
       <div class="main"><div class="art">${this._svg(ph)}</div>
-        <div class="info"><div class="nm">${name.replace(/</g,'&lt;')}</div><div class="big" id="big"></div><div class="lb" id="lb"></div>
+        <div class="info"><div class="nm">${AFC_ESC(name)}</div><div class="big" id="big"></div><div class="lb" id="lb"></div>
           ${ck||ph==='ready'?`<div class="chip">${flame}${fan}${check}<span id="chip"></span></div>`:''}</div>
         <div class="tiles"><div class="t"><div class="k">${T.power}</div>${R?`<svg class="dial" viewBox="0 0 60 34"><path d="M6 31A24 24 0 0 1 54 31" fill="none" stroke="#d6c9a8" stroke-width="5"/><path d="M42 10.2A24 24 0 0 1 54 31" fill="none" stroke="#e76f51" stroke-width="5"/>${[0,1,2,3,4].map(i=>`<path d="M30 31m${(-24*Math.cos(i*Math.PI/4)).toFixed(1)} ${(-24*Math.sin(i*Math.PI/4)).toFixed(1)}l${(5*Math.cos(i*Math.PI/4)).toFixed(1)} ${(5*Math.sin(i*Math.PI/4)).toFixed(1)}" stroke="#3d2b1f" stroke-width="1.2"/>`).join('')}<g id="nd"><path d="M30 31L30 11" stroke="#3d2b1f" stroke-width="2" stroke-linecap="round"/></g><circle cx="30" cy="31" r="3.2" fill="url(#cr2)"/><defs><radialGradient id="cr2"><stop offset="0" stop-color="#fff"/><stop offset="1" stop-color="#8e939b"/></radialGradient></defs></svg>`:''}<div class="v"><span id="tw"></span><small>W</small></div>${R?'':`<div class="s">${T.now}</div>`}</div>
           <div class="t"><div class="k" id="t2k"></div><div class="v"><span id="t2"></span><small>kWh</small></div><div class="s" id="t2s"></div></div>
