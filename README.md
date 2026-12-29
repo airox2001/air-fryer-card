@@ -138,7 +138,7 @@ cards:
 - The button needs two taps within 3 seconds, so the plug is not switched off by mistake while the fryer is cooking.
 - In a sections dashboard the card takes the full width. On narrow screens the tiles move under the fryer.
 - The card works with [card-mod](https://github.com/thomasloven/lovelace-card-mod), and it stops the animations when the device asks for reduced motion.
-- The fonts (Orbitron, Rajdhani and Righteous) come from Google Fonts. Without internet the card uses the system fonts.
+- The fonts (Orbitron, Rajdhani and Righteous) are built into the card: it works offline, see [Fonts](#fonts).
 
 ---
 
@@ -178,6 +178,11 @@ style: futuristic                            # futuristic, industrial, sport, re
 Le scritte sono in italiano; con `lang: en` diventano in inglese.
 La cottura comincia sopra `cooking_above` (300 W) e finisce dopo un minuto sotto `idle_below` (15 W): puoi cambiare tutti e due i valori.
 
+## Fonts
+
+The card works fully offline: it makes no request to Google Fonts or any other server.
+The Orbitron, Rajdhani and Righteous fonts (latin subset) are embedded in `air-fryer-card.js`. They are licensed under the SIL Open Font License 1.1, see [OFL.txt](OFL.txt).
+
 ## License
 
-MIT
+MIT (code), see [LICENSE](LICENSE). The embedded fonts: SIL Open Font License 1.1, see [OFL.txt](OFL.txt).
