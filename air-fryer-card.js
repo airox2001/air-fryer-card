@@ -1,6 +1,6 @@
 /* Air Fryer Card — animated air fryer card for Home Assistant, driven by a smart plug
  * (power in W, optional switch and energy total). Styles: futuristic, industrial, sport, retro. */
-const AFC_VERSION = "1.0.2";
+const AFC_VERSION = "1.0.3";
 const AFC_ESC = v => String(v == null ? '' : v).replace(/[&<>"']/g, ch => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[ch]));
 const AFC_HAS = (o,k) => Object.prototype.hasOwnProperty.call(o,k);
 // Fonts embedded in the file (no network request): Orbitron (variable, 400-900), Rajdhani 500/700 and Righteous 400, latin subset, woff2 as served by Google Fonts.
@@ -193,7 +193,7 @@ class AirFryerCard extends HTMLElement {
     const c=this.c; this._tf=Date.now(); if(!this._h.callWS) return;
     try{ const r=await this._h.callWS({type:'recorder/statistic_during_period',statistic_id:c.energy,calendar:{period:'day'},types:['change']});
       const v=r&&r.change!=null?Number(r.change):NaN, E=this._kwh(c.energy), u=((this._h.states[c.energy]||{}).attributes||{}).unit_of_measurement;
-      this._today=isFinite(v)?{v:u==='Wh'?v/1000:v,e:E}:null;
+      this._today=isFinite(v)?{v:u==='Wh'?v/1000:u==='MWh'?v*1000:v,e:E}:null;
     }catch(e){ this._today=null; }
     this._update();
   }
