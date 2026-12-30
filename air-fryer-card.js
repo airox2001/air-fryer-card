@@ -1,6 +1,6 @@
 /* Air Fryer Card — animated air fryer card for Home Assistant, driven by a smart plug
  * (power in W, optional switch and energy total). Styles: futuristic, industrial, sport, retro. */
-const AFC_VERSION = "1.0.3";
+const AFC_VERSION = "1.0.4";
 const AFC_ESC = v => String(v == null ? '' : v).replace(/[&<>"']/g, ch => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[ch]));
 const AFC_HAS = (o,k) => Object.prototype.hasOwnProperty.call(o,k);
 // Fonts embedded in the file (no network request): Orbitron (variable, 400-900), Rajdhani 500/700 and Righteous 400, latin subset, woff2 as served by Google Fonts.
@@ -17,10 +17,10 @@ const AFC_HAS = (o,k) => Object.prototype.hasOwnProperty.call(o,k);
 const AFC_T = {
   it:{off:'Spenta',standby:'Standby',cooking:'In cottura',ready:'Pronto!',unav:'Non disponibile',plugOff:'Presa spenta',idle:'Accesa · in attesa',
     heatOn:'Resistenza accesa',fanOnly:'Solo ventola',enjoy:'Buon appetito!',cooked:'Cotto in',power:'Potenza',now:'adesso',session:'Cottura',today:'Oggi',
-    last:'Ultima',turnOn:'Accendi',turnOff:'Spegni',confirm:'Tocca di nuovo per confermare',sCook:'Cottura',sReady:'Pronto'},
+    last:'Ultima',turnOn:'Accendi',turnOff:'Spegni',confirm:'Tocca di nuovo per confermare',sCook:'Cottura',sReady:'Pronto',nf:'Entità non trovata'},
   en:{off:'Off',standby:'Standby',cooking:'Cooking',ready:'Ready!',unav:'Unavailable',plugOff:'Plug off',idle:'On · idle',
     heatOn:'Heater on',fanOnly:'Fan only',enjoy:'Enjoy your meal!',cooked:'Cooked in',power:'Power',now:'now',session:'Session',today:'Today',
-    last:'Last',turnOn:'Turn on',turnOff:'Turn off',confirm:'Tap again to confirm',sCook:'Cooking',sReady:'Ready'}
+    last:'Last',turnOn:'Turn on',turnOff:'Turn off',confirm:'Tap again to confirm',sCook:'Cooking',sReady:'Ready',nf:'Entity not found'}
 };
 const AFC_S = {
   futuristic:{acc:'#00E5FF',acc2:'#C77DFF',txt:'#dff8ff',font:'Orbitron,"Segoe UI",Arial,sans-serif',num:'Orbitron,"Courier New",monospace',
@@ -148,13 +148,13 @@ class AirFryerCard extends HTMLElement {
     const n=(v,d)=>{ const x=Number(v); return v!=null&&v!==''&&isFinite(x)?x:d; };
     this.c=Object.assign({style:'futuristic',lang:'it'},c,{cooking_above:n(c.cooking_above,300),idle_below:n(c.idle_below,15)});
     if(!AFC_HAS(AFC_S,this.c.style)) this.c.style='futuristic';
-    if(!this.shadowRoot){ this.attachShadow({mode:'open'}); this.shadowRoot.addEventListener('click',e=>this._click(e)); }
-    this._k=null; this._m=null; this._today=null; this._tf=0;
+    if(!this.shadowRoot){ this.attachShadow({mode:'open'}); this.shadowRoot.addEventListener('click',e=>this._click(e)); this.shadowRoot.addEventListener('keydown',e=>{ if(e.repeat&&(e.key==='Enter'||e.key===' ')) e.preventDefault(); }); }
+    this._k=null; this._m=null; this._today=null; this._tf=0; clearTimeout(this._armT); this._arm=null;
   }
   getCardSize(){ return 6; }
   getGridOptions(){ return {columns:12, rows:'auto'}; }
   connectedCallback(){ if(this._h&&this.c) this._update(); }
-  disconnectedCallback(){ clearInterval(this._iv); this._iv=null; clearTimeout(this._armT); this._armed=false; }
+  disconnectedCallback(){ clearInterval(this._iv); this._iv=null; clearTimeout(this._armT); this._arm=null; }
   set hass(h){ this._h=h; if(this.c) this._update(); }
 
   _num(id){ const s=id&&this._h.states[id]; if(!s) return null; const v=parseFloat(s.state); return isFinite(v)?v:null; }
@@ -199,8 +199,11 @@ class AirFryerCard extends HTMLElement {
   }
 
   _update(){
-    if(!this._h||!this.c) return;
-    const now=Date.now(), c=this.c, L=this._logic(now), T=AFC_HAS(AFC_T,c.lang)?AFC_T[c.lang]:AFC_T.it, pw=this._h.states[c.entity];
+    if(!this._h||!this._h.states||!this.c) return;
+    const c=this.c, T=AFC_HAS(AFC_T,c.lang)?AFC_T[c.lang]:AFC_T.it, pw=this._h.states[c.entity];
+    if(this._arm&&this._arm.k!==this._ak()){ clearTimeout(this._armT); this._arm=null; }
+    if(!pw){ clearInterval(this._iv); this._iv=null; this._nf(c,T); return; }
+    const now=Date.now(), L=this._logic(now);
     const name=c.name||(pw&&pw.attributes&&pw.attributes.friendly_name)||c.entity, price=this._price();
     const k=[c.style,c.lang,L.ph,name,!!c.switch,!!c.energy,price!=null].join('|');
     if(k!==this._k){ this._k=k; this._v={}; this._build(L,T,name,price!=null); }
@@ -230,8 +233,8 @@ class AirFryerCard extends HTMLElement {
     if(c.energy){ const t=this._today, td=t?t.v+(t.e!=null&&L.E!=null&&L.E>=t.e?L.E-t.e:0):null;
       this._set('t3',td==null?'—':this._f(td,2)); this._set('t3s',td==null?'':eur(td)); }
     if(c.switch){ const b=this.shadowRoot.getElementById('bt'), on=L.sw&&L.sw.state==='on', bad=!L.sw||['unavailable','unknown'].includes(L.sw.state);
-      if(b){ b.classList.toggle('arm',!!this._armed); b.classList.toggle('on',!!on); b.disabled=bad; }
-      this._set('btt',bad?T.unav:this._armed?T.confirm:on?T.turnOff:T.turnOn); }
+      if(b){ b.classList.toggle('arm',!!this._arm); b.classList.toggle('on',!!on); b.disabled=bad; }
+      this._set('btt',bad?T.unav:this._arm?T.confirm:on?T.turnOff:T.turnOn); }
   }
 
   _click(e){
@@ -239,13 +242,21 @@ class AirFryerCard extends HTMLElement {
     if(b){ e.stopPropagation(); this._toggle(); return; }
     if(e.target.closest('.art,.nm')){ const ev=new Event('hass-more-info',{bubbles:true,composed:true}); ev.detail={entityId:this.c.entity}; this.dispatchEvent(ev); }
   }
+  // Double tap: the first tap stores the exact command for the plug; the second tap (within 3 s, plug unchanged) sends only that.
+  _ak(){ const id=this.c.switch, s=id&&this._h&&this._h.states[id]; return s?id+'|'+s.state+'|'+s.last_changed:''; }
   _toggle(){
-    const id=this.c.switch, st=id&&this._h&&this._h.states[id]; if(!st||['unavailable','unknown'].includes(st.state)) return;
-    clearTimeout(this._armT);
-    if(!this._armed){ this._armed=true; this._armT=setTimeout(()=>{ this._armed=false; this._update(); },3000); this._update(); return; }
-    this._armed=false; const d=id.split('.')[0];
-    this._h.callService(['switch','light','input_boolean','fan'].includes(d)?d:'homeassistant',st.state==='on'?'turn_off':'turn_on',{entity_id:id});
-    this._update();
+    const id=this.c.switch, h=this._h, st=id&&h&&h.states[id], A=this._arm;
+    clearTimeout(this._armT); this._arm=null;
+    if(A){ if(A.e===id&&A.k===this._ak()) h.callService(A.d,A.s,{entity_id:A.e}); this._update(); return; }
+    if(!st||['unavailable','unknown'].includes(st.state)) return;
+    const d=id.split('.')[0];
+    this._arm={e:id,k:this._ak(),d:['switch','light','input_boolean','fan'].includes(d)?d:'homeassistant',s:st.state==='on'?'turn_off':'turn_on'};
+    this._armT=setTimeout(()=>{ this._arm=null; this._update(); },3000); this._update();
+  }
+  _nf(c,T){
+    const S=AFC_HAS(AFC_S,c.style)?AFC_S[c.style]:AFC_S.futuristic, k=['nf',c.entity,T.nf,c.style].join('|'); if(k===this._k) return; this._k=k; this._card=null;
+    this.shadowRoot.innerHTML=`<style>ha-card{display:block;position:relative;overflow:hidden;padding:14px 16px;color:${S.txt};font-family:${S.font};background:${S.bg};border:${S.border};border-radius:${S.radius}}
+      .nf{display:flex;align-items:center;gap:10px;font-size:13px;font-weight:700;line-height:1.35;overflow-wrap:anywhere} .nf b{flex:none;width:22px;height:22px;border-radius:50%;display:grid;place-items:center;font:900 14px/1 sans-serif;color:${S.acc2};border:2px solid currentColor}</style><ha-card><div class="nf" role="alert"><b aria-hidden="true">!</b><span>${AFC_ESC(T.nf)}: ${AFC_ESC(c.entity)}</span></div></ha-card>`;
   }
 
   _svg(ph){

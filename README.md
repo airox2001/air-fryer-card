@@ -53,10 +53,10 @@ and **Fan only** when the thermostat has switched the heater off for a while.
 
 ## Installation
 
-**Home Assistant Marketplace (2026.11 and newer):** Settings → Marketplace, search for *Air Fryer Card* and install it.
-If it is not in the catalog yet, use **Add from link** with `https://github.com/airox2001/air-fryer-card` (type: Dashboard).
+Search for **Air Fryer Card** in HACS / Marketplace and install it:
 
-**HACS (2026.10 and older):** HACS → ⋮ → Custom repositories → `https://github.com/airox2001/air-fryer-card`, category **Dashboard**, then install *Air Fryer Card*.
+- **Home Assistant Marketplace (2026.11 and newer):** Settings → Marketplace, search for *Air Fryer Card* and install it.
+- **HACS (2026.10 and older):** open HACS, search for *Air Fryer Card* and download it.
 
 **Manual:** copy `air-fryer-card.js` to `/config/www/` and add the resource `/local/air-fryer-card.js` (JavaScript module) in Settings → Dashboards → Resources.
 
@@ -136,6 +136,8 @@ cards:
 - The **Today** tile reads the long-term statistics of the `energy` sensor (it needs a `state_class`, which plug energy sensors normally have) and refreshes every 5 minutes, plus the live increase.
 - Costs are shown in euro (€).
 - The button needs two taps within 3 seconds, so the plug is not switched off by mistake while the fryer is cooking.
+  The second tap sends exactly what the first tap showed; if the plug changes state in between, nothing is sent.
+- If the power sensor does not exist (a typo or a renamed entity), the card says **Entity not found** with the id.
 - In a sections dashboard the card takes the full width. On narrow screens the tiles move under the fryer.
 - The card works with [card-mod](https://github.com/thomasloven/lovelace-card-mod), and it stops the animations when the device asks for reduced motion.
 - The fonts (Orbitron, Rajdhani and Righteous) are built into the card: it works offline, see [Fonts](#fonts).
@@ -159,9 +161,8 @@ la scheda legge la potenza dalla presa e capisce da sola quando cuoce, da quanto
 - **Potenza** in W, **kWh** della cottura e di **oggi**, e il **costo** se indichi il prezzo
 - Un tasto **Accendi / Spegni** per la presa (si tocca due volte per confermare)
 
-**Installazione:** Impostazioni → Marketplace, cerca *Air Fryer Card* e installala.
-Se non c'è ancora, aggiungila da link (**Add from link**) con `https://github.com/airox2001/air-fryer-card` (tipo: Dashboard).
-Con HACS (Home Assistant 2026.10 e precedenti): HACS → ⋮ → Repository personalizzati, stesso link, categoria **Dashboard**.
+**Installazione:** cerca **Air Fryer Card** in HACS / Marketplace e installala
+(Impostazioni → Marketplace da Home Assistant 2026.11; con HACS, nelle versioni precedenti, apri HACS e cercala).
 
 **Configurazione:** nella dashboard Aggiungi scheda → Manuale, poi incolla:
 
