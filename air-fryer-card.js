@@ -1,8 +1,19 @@
 /* Air Fryer Card — animated air fryer card for Home Assistant, driven by a smart plug
  * (power in W, optional switch and energy total). Styles: futuristic, industrial, sport, retro. */
-const AFC_VERSION = "1.0.4";
+const AFC_VERSION = "1.0.5";
 const AFC_ESC = v => String(v == null ? '' : v).replace(/[&<>"']/g, ch => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[ch]));
 const AFC_HAS = (o,k) => Object.prototype.hasOwnProperty.call(o,k);
+// Units are compared trimmed and without case: w/watt/watts = W, kw/kilowatt/kilowatts = kW, wh/kwh/mwh/gwh = energy
+// (exact 'mWh' = milliwatt-hour, 1e-6 kWh, checked before the lowercase; any other spelling of mwh = MWh).
+// AFC_PWR: is this entity a power sensor? 1 = yes (W/kW; another unit with device_class power, used as is like v1.0.4; no unit and
+// device_class power), -1 = energy (Wh/kWh/MWh/GWh, mWh too, or no unit and device_class energy), -2 = another unit without device_class power,
+// 0 = no unit and no device_class (no opinion). Used for the config warning and the suggestions (never the id alone).
+const AFC_UNIT = s => { const u=((s&&s.attributes)||{}).unit_of_measurement; return u==null?'':String(u).trim(); };
+const AFC_PU = s => { const u=AFC_UNIT(s).toLowerCase(); return ['w','watt','watts'].includes(u)?'W':['kw','kilowatt','kilowatts'].includes(u)?'kW':''; };
+const AFC_EU = u => { u=u==null?'':String(u).trim(); if(u==='mWh') return 1e-6; u=u.toLowerCase(); return u==='wh'?.001:u==='mwh'?1000:u==='gwh'?1e6:1; };
+const AFC_PWR = s => { const u=AFC_UNIT(s), d=((s&&s.attributes)||{}).device_class;
+  if(u) return AFC_PU(s)?1:['wh','kwh','mwh','gwh'].includes(u.toLowerCase())?-1:d==='power'?1:-2;
+  return d==='power'?1:d==='energy'?-1:0; };
 // Fonts embedded in the file (no network request): Orbitron (variable, 400-900), Rajdhani 500/700 and Righteous 400, latin subset, woff2 as served by Google Fonts.
 // Orbitron: Copyright 2018 The Orbitron Project Authors (https://github.com/theleagueof/orbitron), Reserved Font Name "Orbitron".
 // Rajdhani: Copyright (c) 2014, Indian Type Foundry. Righteous: Copyright (c) 2011 by Brian J. Bonislawsky DBA Astigmatic (AOETI), Reserved Font Name "Righteous".
@@ -17,10 +28,14 @@ const AFC_HAS = (o,k) => Object.prototype.hasOwnProperty.call(o,k);
 const AFC_T = {
   it:{off:'Spenta',standby:'Standby',cooking:'In cottura',ready:'Pronto!',unav:'Non disponibile',plugOff:'Presa spenta',idle:'Accesa · in attesa',
     heatOn:'Resistenza accesa',fanOnly:'Solo ventola',enjoy:'Buon appetito!',cooked:'Cotto in',power:'Potenza',now:'adesso',session:'Cottura',today:'Oggi',
-    last:'Ultima',turnOn:'Accendi',turnOff:'Spegni',confirm:'Tocca di nuovo per confermare',sCook:'Cottura',sReady:'Pronto',nf:'Entità non trovata'},
+    last:'Ultima',turnOn:'Accendi',turnOff:'Spegni',confirm:'Tocca di nuovo per confermare',sCook:'Cottura',sReady:'Pronto',nf:'Entità non trovata',
+    sug:'Forse cercavi uno di questi sensori di potenza (W):',look:'Cerca il sensore di potenza in W in Strumenti per sviluppatori → Stati.',
+    isEn:'Questo è il sensore dell\'energia',badU:'Unità non adatta',needW:'In entity serve il sensore della potenza, in W.'},
   en:{off:'Off',standby:'Standby',cooking:'Cooking',ready:'Ready!',unav:'Unavailable',plugOff:'Plug off',idle:'On · idle',
     heatOn:'Heater on',fanOnly:'Fan only',enjoy:'Enjoy your meal!',cooked:'Cooked in',power:'Power',now:'now',session:'Session',today:'Today',
-    last:'Last',turnOn:'Turn on',turnOff:'Turn off',confirm:'Tap again to confirm',sCook:'Cooking',sReady:'Ready',nf:'Entity not found'}
+    last:'Last',turnOn:'Turn on',turnOff:'Turn off',confirm:'Tap again to confirm',sCook:'Cooking',sReady:'Ready',nf:'Entity not found',
+    sug:'Did you mean one of these power sensors (W)?',look:'Look for the power sensor in W in Developer tools → States.',
+    isEn:'This is the energy sensor',badU:'Unsuitable unit',needW:'entity needs the power sensor, in W.'}
 };
 const AFC_S = {
   futuristic:{acc:'#00E5FF',acc2:'#C77DFF',txt:'#dff8ff',font:'Orbitron,"Segoe UI",Arial,sans-serif',num:'Orbitron,"Courier New",monospace',
@@ -148,8 +163,9 @@ class AirFryerCard extends HTMLElement {
     const n=(v,d)=>{ const x=Number(v); return v!=null&&v!==''&&isFinite(x)?x:d; };
     this.c=Object.assign({style:'futuristic',lang:'it'},c,{cooking_above:n(c.cooking_above,300),idle_below:n(c.idle_below,15)});
     if(!AFC_HAS(AFC_S,this.c.style)) this.c.style='futuristic';
+    this._kwThr=n(c.cooking_above,null)!=null&&this.c.cooking_above<10; // v1.0.4 users with thresholds in kW: no kW->W conversion
     if(!this.shadowRoot){ this.attachShadow({mode:'open'}); this.shadowRoot.addEventListener('click',e=>this._click(e)); this.shadowRoot.addEventListener('keydown',e=>{ if(e.repeat&&(e.key==='Enter'||e.key===' ')) e.preventDefault(); }); }
-    this._k=null; this._m=null; this._today=null; this._tf=0; clearTimeout(this._armT); this._arm=null;
+    this._k=null; this._m=null; this._today=null; this._tf=0; this._sg=null; clearTimeout(this._armT); this._arm=null;
   }
   getCardSize(){ return 6; }
   getGridOptions(){ return {columns:12, rows:'auto'}; }
@@ -158,7 +174,7 @@ class AirFryerCard extends HTMLElement {
   set hass(h){ this._h=h; if(this.c) this._update(); }
 
   _num(id){ const s=id&&this._h.states[id]; if(!s) return null; const v=parseFloat(s.state); return isFinite(v)?v:null; }
-  _kwh(id){ const v=this._num(id); if(v==null) return null; const u=(this._h.states[id].attributes||{}).unit_of_measurement; return u==='Wh'?v/1000:u==='MWh'?v*1000:v; }
+  _kwh(id){ const v=this._num(id); if(v==null) return null; return v*AFC_EU((this._h.states[id].attributes||{}).unit_of_measurement); }
   _price(){ const p=this.c.price; if(p==null||p==='') return null; const n=Number(p); if(isFinite(n)) return n; return typeof p==='string'?this._num(p):null; }
   _f(v,d){ return v==null||!isFinite(v)?'—':v.toLocaleString(this.c.lang==='en'?'en-GB':'it-IT',{minimumFractionDigits:d,maximumFractionDigits:d}); }
   _eur(v){ if(v==null||!isFinite(v)) return '—'; const s=this._f(v,2); return this.c.lang==='en'?'€'+s:s+' €'; }
@@ -171,7 +187,7 @@ class AirFryerCard extends HTMLElement {
   _logic(now){
     const h=this._h, c=this.c, m=this._load(), pw=h.states[c.entity], sw=c.switch?h.states[c.switch]:null;
     const swOff=!!sw&&['off','unavailable','unknown'].includes(sw.state), unav=c.switch?(!sw||['unavailable','unknown'].includes(sw.state)):false;
-    let w=this._num(c.entity); if(w==null&&sw&&sw.state==='off') w=0;
+    let w=this._num(c.entity); if(w!=null&&AFC_PU(pw)==='kW'&&!this._kwThr) w*=1000; if(w==null&&sw&&sw.state==='off') w=0;
     const E=this._kwh(c.energy); let dirty=false, ses=m.ses;
     if(ses&&now-(ses.seen||ses.s)>3*3600e3){ ses=m.ses=null; dirty=true; }
     if(w!=null){
@@ -193,7 +209,7 @@ class AirFryerCard extends HTMLElement {
     const c=this.c; this._tf=Date.now(); if(!this._h.callWS) return;
     try{ const r=await this._h.callWS({type:'recorder/statistic_during_period',statistic_id:c.energy,calendar:{period:'day'},types:['change']});
       const v=r&&r.change!=null?Number(r.change):NaN, E=this._kwh(c.energy), u=((this._h.states[c.energy]||{}).attributes||{}).unit_of_measurement;
-      this._today=isFinite(v)?{v:u==='Wh'?v/1000:u==='MWh'?v*1000:v,e:E}:null;
+      this._today=isFinite(v)?{v:v*AFC_EU(u),e:E}:null;
     }catch(e){ this._today=null; }
     this._update();
   }
@@ -202,7 +218,8 @@ class AirFryerCard extends HTMLElement {
     if(!this._h||!this._h.states||!this.c) return;
     const c=this.c, T=AFC_HAS(AFC_T,c.lang)?AFC_T[c.lang]:AFC_T.it, pw=this._h.states[c.entity];
     if(this._arm&&this._arm.k!==this._ak()){ clearTimeout(this._armT); this._arm=null; }
-    if(!pw){ clearInterval(this._iv); this._iv=null; this._nf(c,T); return; }
+    if(!pw){ clearInterval(this._iv); this._iv=null; clearTimeout(this._armT); this._arm=null; this._nf(c,T); return; }
+    const pk=AFC_PWR(pw); if(pk<0){ clearInterval(this._iv); this._iv=null; clearTimeout(this._armT); this._arm=null; this._nf(c,T,pw,pk); return; }
     const now=Date.now(), L=this._logic(now);
     const name=c.name||(pw&&pw.attributes&&pw.attributes.friendly_name)||c.entity, price=this._price();
     const k=[c.style,c.lang,L.ph,name,!!c.switch,!!c.energy,price!=null].join('|');
@@ -253,10 +270,25 @@ class AirFryerCard extends HTMLElement {
     this._arm={e:id,k:this._ak(),d:['switch','light','input_boolean','fan'].includes(d)?d:'homeassistant',s:st.state==='on'?'turn_off':'turn_on'};
     this._armT=setTimeout(()=>{ this._arm=null; this._update(); },3000); this._update();
   }
-  _nf(c,T){
-    const S=AFC_HAS(AFC_S,c.style)?AFC_S[c.style]:AFC_S.futuristic, k=['nf',c.entity,T.nf,c.style].join('|'); if(k===this._k) return; this._k=k; this._card=null;
-    this.shadowRoot.innerHTML=`<style>ha-card{display:block;position:relative;overflow:hidden;padding:14px 16px;color:${S.txt};font-family:${S.font};background:${S.bg};border:${S.border};border-radius:${S.radius}}
-      .nf{display:flex;align-items:center;gap:10px;font-size:13px;font-weight:700;line-height:1.35;overflow-wrap:anywhere} .nf b{flex:none;width:22px;height:22px;border-radius:50%;display:grid;place-items:center;font:900 14px/1 sans-serif;color:${S.acc2};border:2px solid currentColor}</style><ha-card><div class="nf" role="alert"><b aria-hidden="true">!</b><span>${AFC_ESC(T.nf)}: ${AFC_ESC(c.entity)}</span></div></ha-card>`;
+  // Power sensors (unit W/kW or device_class power) whose object_id shares the prefix of the configured id (the part before the last '_').
+  // Cached per id for 30 s, so the states are not scanned on every hass update.
+  _sug(id){
+    if(this._sg&&this._sg.id===id&&Date.now()-this._sg.t<30000) return this._sg.l;
+    const st=this._h.states, ks=Object.keys(st);
+    const s=String(id), oid=s.slice(s.indexOf('.')+1), i=oid.lastIndexOf('_'), p=i>0?oid.slice(0,i):oid;
+    const l=p.length<3?[]:ks.filter(e=>e!==s&&e.startsWith('sensor.')&&(e.slice(7)===p||e.startsWith('sensor.'+p+'_'))&&AFC_PWR(st[e])===1).sort().slice(0,5);
+    this._sg={id,t:Date.now(),l}; return l;
+  }
+  // Config messages inside the ha-card: entity not found, or entity that is not a power sensor (pk<0). No state, no button, no command.
+  _nf(c,T,pw,pk){
+    const S=AFC_HAS(AFC_S,c.style)?AFC_S[c.style]:AFC_S.futuristic, u=pw?AFC_UNIT(pw):'', sg=this._sug(c.entity);
+    const k=['nf',c.entity,T.nf,c.style,pk||0,u,sg.join(',')].join('|'); if(k===this._k) return; this._k=k; this._card=null;
+    const head=pw?`${AFC_ESC(pk===-1?T.isEn:T.badU)}: ${AFC_ESC(c.entity)}${u?` (${AFC_ESC(u)})`:''}`:`${AFC_ESC(T.nf)}: ${AFC_ESC(c.entity)}`;
+    const help=(pw?`<p>${AFC_ESC(T.needW)}</p>`:'')+(sg.length?`<p>${AFC_ESC(T.sug)}</p><ul>${sg.map(e=>`<li>${AFC_ESC(e)}</li>`).join('')}</ul>`:`<p>${AFC_ESC(T.look)}</p>`);
+    const _cm=[...this.shadowRoot.children].filter(n=>n.localName==='card-mod');this.shadowRoot.innerHTML=`<style>ha-card{display:block;position:relative;overflow:hidden;padding:14px 16px;color:${S.txt};font-family:${S.font};background:${S.bg};border:${S.border};border-radius:${S.radius}}
+      .nf{display:flex;align-items:flex-start;gap:10px;font-size:13px;font-weight:700;line-height:1.35;overflow-wrap:anywhere} .nf b{flex:none;width:22px;height:22px;border-radius:50%;display:grid;place-items:center;font:900 14px/1 sans-serif;color:${S.acc2};border:2px solid currentColor}
+      .nf>div{min-width:0;padding-top:2px} .nf p{margin:6px 0 0;font-size:12px;font-weight:400;opacity:.85}
+      .nf ul{margin:4px 0 0;padding:0;list-style:none} .nf li{font:700 12px/1.6 ui-monospace,"Courier New",monospace;color:${S.acc};user-select:all}</style><ha-card><div class="nf" role="alert"><b aria-hidden="true">!</b><div><span>${head}</span>${help}</div></div></ha-card>`;_cm.forEach(n=>this.shadowRoot.appendChild(n));
   }
 
   _svg(ph){

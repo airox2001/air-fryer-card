@@ -77,15 +77,15 @@ Add the plug's switch, its energy total and a price to get the button, today's t
 
 | Option | Default | Meaning |
 |---|---|---|
-| `entity` | required | The smart plug's **power** sensor, in W |
+| `entity` | required | The smart plug's **power** sensor, in W (kW works too) |
 | `switch` | none | The plug's on/off entity (`switch`, `light`, `input_boolean`, `fan` or any entity that `homeassistant.turn_on` can switch). Adds the **Turn on / Turn off** button and the **Off** phase |
-| `energy` | none | The plug's **energy total** sensor (kWh, Wh or MWh). Gives exact kWh for each session and adds the **Today** tile |
+| `energy` | none | The plug's **energy total** sensor (kWh, Wh, MWh or GWh). Gives exact kWh for each session and adds the **Today** tile |
 | `price` | none | Price of one kWh, in euro: a number (`0.30`) or an entity whose state is the price (`input_number.energy_price`, `sensor.electricity_price`). Shows the cost under the kWh |
 | `name` | the power sensor's name | Name shown on the card |
 | `style` | `futuristic` | `futuristic`, `industrial`, `sport` or `retro` |
 | `lang` | `it` | Language of the labels: `it` or `en` |
-| `cooking_above` | `300` | Watts above which a cooking session starts, and above which the heater counts as on |
-| `idle_below` | `15` | Watts below which the fryer counts as idle. A session ends after one minute below this value |
+| `cooking_above` | `300` | Watts above which a cooking session starts, and above which the heater counts as on. With a kW sensor, a value below 10 is read as kW (see Good to know) |
+| `idle_below` | `15` | Watts below which the fryer counts as idle. A session ends after one minute below this value. If `cooking_above` is below 10 (thresholds in kW), write `idle_below` in kW too (for example `0.015`) |
 
 ### Full example
 
@@ -138,6 +138,9 @@ cards:
 - The button needs two taps within 3 seconds, so the plug is not switched off by mistake while the fryer is cooking.
   The second tap sends exactly what the first tap showed; if the plug changes state in between, nothing is sent.
 - If the power sensor does not exist (a typo or a renamed entity), the card says **Entity not found** with the id.
+- `entity` must be the **power** sensor in W or kW (written in any case: `w`, `Watt`, `kw`, `KW`…). If you pick the energy sensor (Wh, kWh, MWh or GWh) the card says so instead of showing a wrong phase. A sensor with another unit (V, VA, A…) gets an **Unsuitable unit** message, but only when it does not have `device_class: power`: with `device_class: power` the card uses its value as it is, as in v1.0.4.
+  The suggestions of power sensors with the same id prefix (or the hint to look in Developer tools → States) appear with **Entity not found** and also in the energy and unit messages.
+- **kW sensors (upgrade note for v1.0.5):** a power sensor in kW is now converted to W, and the thresholds are in W (defaults 300 / 15). If you had set `cooking_above` in kW (a value below 10, for example `0.3`), the card notices and keeps working as before, and then `idle_below` is in kW too (for example `0.015`); better set the thresholds back in W. If the sensor says kW but sends W, fix its unit in Home Assistant.
 - In a sections dashboard the card takes the full width. On narrow screens the tiles move under the fryer.
 - The card works with [card-mod](https://github.com/thomasloven/lovelace-card-mod), and it stops the animations when the device asks for reduced motion.
 - The fonts (Orbitron, Rajdhani and Righteous) are built into the card: it works offline, see [Fonts](#fonts).
@@ -178,6 +181,11 @@ style: futuristic                            # futuristic, industrial, sport, re
 
 Le scritte sono in italiano; con `lang: en` diventano in inglese.
 La cottura comincia sopra `cooking_above` (300 W) e finisce dopo un minuto sotto `idle_below` (15 W): puoi cambiare tutti e due i valori.
+
+In `entity` va il sensore della **potenza** in W o kW (scritti anche `w`, `Watt`, `kw`, `KW`…): se metti quello dell'energia (Wh, kWh, MWh o GWh) la scheda te lo dice invece di mostrare una fase sbagliata. Con un'altra unità (V, VA, A…) mostra **Unità non adatta**, ma solo se il sensore non ha `device_class: power`: con `device_class: power` usa il valore così com'è, come nella v1.0.4.
+I suggerimenti (sensori di potenza con lo stesso inizio dell'id, o l'invito a cercarlo in Strumenti per sviluppatori → Stati) compaiono con **Entità non trovata** e anche negli avvisi dell'energia e dell'unità.
+
+**Sensori in kW (aggiornamento alla v1.0.5):** ora il kW viene convertito in W e le soglie sono in W (300 / 15). Se avevi messo `cooking_above` in kW (un valore sotto 10, per esempio `0.3`), la scheda se ne accorge e continua come prima, e allora anche `idle_below` va in kW (per esempio `0.015`); meglio però rimettere le soglie in W. Se il sensore dichiara kW ma manda W, correggi l'unità in Home Assistant.
 
 ## Fonts
 
